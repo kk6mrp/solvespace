@@ -635,6 +635,8 @@ public:
         Vector  marqueePoint;
         bool    startedMoving;
     }       orig;
+    bool        navigationCubeActive;
+    Quaternion  navigationCubeTarget;
     // We need to detect when the projection is changed to invalidate
     // caches for drawn items.
     struct {
@@ -911,6 +913,10 @@ public:
     hGroup last6DofGroup;
     void SixDofEvent(Platform::SixDofEvent event);
 };
+
+void DrawNavigationCube(UiCanvas *canvas, const Camera &camera, bool showToolbar);
+bool NavigationCubeHitTest(const Camera &camera, bool showToolbar, double x, double y,
+                           Quaternion *target);
 
 } // namespace SolveSpace
 

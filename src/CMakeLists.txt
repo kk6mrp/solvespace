@@ -142,6 +142,7 @@ if(ENABLE_GUI OR ENABLE_CLI)
         mesh.cpp
         modify.cpp
         mouse.cpp
+        navcube.cpp
         polyline.cpp
         polygon.cpp
         resource.cpp

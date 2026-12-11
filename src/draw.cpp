@@ -893,6 +893,7 @@ void GraphicsWindow::Paint() {
     havePainted = true;
 
     Camera   camera   = GetCamera();
+    Camera   sceneCamera = camera;
     Lighting lighting = GetLighting();
 
     if(!SS.ActiveGroupsOkay()) {
@@ -922,6 +923,8 @@ void GraphicsWindow::Paint() {
 
     UiCanvas uiCanvas = {};
     uiCanvas.canvas = canvas;
+
+    DrawNavigationCube(&uiCanvas, sceneCamera, SS.showToolbar);
 
     // If a marquee selection is in progress, then draw the selection
     // rectangle, as an outline and a transparent fill.

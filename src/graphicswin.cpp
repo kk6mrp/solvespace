@@ -415,6 +415,8 @@ void GraphicsWindow::Init() {
     offset    = {0, 0, 0};
     projRight = {1, 0, 0};
     projUp    = {0, 1, 0};
+    navigationCubeActive = false;
+    navigationCubeTarget = {};
 
     // Make sure those are valid; could get a mouse move without a mouse
     // down if someone depresses the button, then drags into our window.

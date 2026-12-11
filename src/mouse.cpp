@@ -129,7 +129,7 @@ void GraphicsWindow::MouseMoved(double x, double y, bool leftDown,
     // Not passing right-button and middle-button drags to the toolbar avoids
     // some cosmetic issues with trackpad pans/rotates implemented with
     // simulated right-button drag events causing spurious hover events.
-    if(SS.showToolbar && !middleDown) {
+    if(SS.showToolbar && !middleDown && !navigationCubeActive) {
         if(ToolbarMouseMoved((int)x, (int)y)) {
             hover.Clear();
             return;
@@ -145,6 +145,30 @@ void GraphicsWindow::MouseMoved(double x, double y, bool leftDown,
 
     Point2d mp = Point2d::From(x, y);
     currentMousePosition = mp;
+
+    if(navigationCubeActive && leftDown) {
+        if(orig.mouse.DistanceTo(mp) < 4) return;
+
+        double dx = x - orig.mouse.x;
+        double dy = y - orig.mouse.y;
+        double sign = SS.cameraNav ? -1.0 : 1.0;
+        double s = 0.3 * (PI / 180) * scale * sign;
+        if(SS.turntableNav) {
+            projRight = orig.projRight.RotatedAbout({ 0, 0, 1 }, -s * dx);
+            projUp = orig.projUp.RotatedAbout(
+                { orig.projRight.x, orig.projRight.y, orig.projRight.y }, s * dy);
+        } else {
+            projRight = orig.projRight.RotatedAbout(orig.projUp, -s * dx);
+            projUp = orig.projUp.RotatedAbout(orig.projRight, s * dy);
+        }
+        NormalizeProjectionVectors();
+        orig.projRight = projRight;
+        orig.projUp = projUp;
+        orig.mouse = mp;
+        orig.startedMoving = true;
+        Invalidate();
+        return;
+    }
 
     if(rightDown && orig.mouse.DistanceTo(mp) < 5 && !orig.startedMoving) {
         // Avoid accidentally panning (or rotating if shift is down) if the
@@ -976,7 +1000,20 @@ void GraphicsWindow::MouseLeftDown(double mx, double my, bool shiftDown, bool ct
     orig.mouse.x = mx;
     orig.mouse.y = my;
     orig.mouseOnButtonDown = orig.mouse;
+    orig.offset = offset;
+    orig.projRight = projRight;
+    orig.projUp = projUp;
+    orig.startedMoving = false;
     Point2d mouse = Point2d::From(mx, my);
+
+    Camera camera = GetCamera();
+    Quaternion target = {};
+    if(NavigationCubeHitTest(camera, SS.showToolbar,
+                             mx + camera.width / 2.0, camera.height / 2.0 - my, &target)) {
+        navigationCubeActive = true;
+        navigationCubeTarget = target;
+        return;
+    }
 
     // The current mouse location
     Vector v = offset.ScaledBy(-1);
@@ -1346,6 +1383,12 @@ void GraphicsWindow::MouseLeftDown(double mx, double my, bool shiftDown, bool ct
 
 void GraphicsWindow::MouseLeftUp(double mx, double my, bool shiftDown, bool ctrlDown) {
     orig.mouseDown = false;
+
+    if(navigationCubeActive) {
+        navigationCubeActive = false;
+        if(!orig.startedMoving) AnimateOnto(navigationCubeTarget, offset);
+        return;
+    }
 
     switch(pending.operation) {
         case Pending::DRAGGING_POINTS:
