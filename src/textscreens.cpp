@@ -5,6 +5,7 @@
 // Copyright 2008-2013 Jonathan Westhues.
 //-----------------------------------------------------------------------------
 #include "solvespace.h"
+#include <map>
 
 namespace SolveSpace {
 
@@ -106,10 +107,53 @@ void TextWindow::ShowListOfGroups() {
     Printf(false, "%Ft    shown dof group-name%E");
     bool afterActive = false;
     bool backgroundParity = false;
-    for(hGroup hg : SK.groupOrder) {
-        Group *g = SK.GetGroup(hg);
+    
+    std::map<uint32_t, int> depths;
+    for(int i = 0; i < SK.groupOrder.n; i++) {
+        Group *g = SK.GetGroup(SK.groupOrder[i]);
+        if(g->h == Group::HGROUP_REFERENCES) {
+            depths[g->h.v] = 0;
+            continue;
+        }
+
+        int maxParentDepth = 0;
+        hGroup ops[2] = { g->opA, g->opB };
+        for(int k = 0; k < 2; k++) {
+            if(ops[k].v != 0 && ops[k] != g->h) {
+                maxParentDepth = std::max(maxParentDepth, depths[ops[k].v]);
+            }
+        }
+        if(g->type == Group::Type::DRAWING_WORKPLANE) {
+            hEntity refs[3] = { g->predef.origin, g->predef.entityB, g->predef.entityC };
+            for(int k = 0; k < 3; k++) {
+                if(refs[k].v == 0) continue;
+                Entity *e = SK.GetEntity(refs[k]);
+                if(e && e->group.v != 0 && e->group != g->h) {
+                    maxParentDepth = std::max(maxParentDepth, depths[e->group.v]);
+                }
+            }
+        }
+        depths[g->h.v] = maxParentDepth + 1;
+    }
+
+    for(int i = 0; i < SK.groupOrder.n; i++) {
+        Group *g = SK.GetGroup(SK.groupOrder[i]);
 
         std::string s = g->DescriptionString();
+        int indent = depths[g->h.v];
+        if(indent > 0) {
+            std::string prefix;
+            for(int lvl = 1; lvl <= indent; lvl++) {
+                bool hasMore = false;
+                for(int j = i + 1; j < SK.groupOrder.n; j++) {
+                    int nd = depths[SK.groupOrder[j].v];
+                    if(nd < lvl) break;
+                    if(nd == lvl) { hasMore = true; break; }
+                }
+                prefix += (lvl < indent) ? (hasMore ? "│  " : "   ") : (hasMore ? "├─ " : "└─ ");
+            }
+            s = prefix + s;
+        }
         bool active = (g->h == SS.GW.activeGroup);
         bool shown = g->visible;
         bool ok = g->IsSolvedOkay();
