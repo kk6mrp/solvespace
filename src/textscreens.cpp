@@ -203,7 +203,7 @@ void TextWindow::ShowListOfGroups() {
                     if(nd < lvl) break;
                     if(nd == lvl) { hasMore = true; break; }
                 }
-                prefix += (lvl < indent) ? (hasMore ? "│  " : "   ") : (hasMore ? "├─ " : "└─ ");
+                prefix += (lvl < indent) ? (hasMore ? "│ " : "  ") : (hasMore ? "├─" : "└─");
             }
             s = prefix + s;
         }
