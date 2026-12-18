@@ -160,11 +160,20 @@ void TextWindow::ShowListOfGroups() {
                 if(!e || e->group.v == 0 || e->group == g->h ||
                    depths.find(e->group.v) == depths.end()) continue;
 
+                hGroup refGroup = e->group;
+                Group *source = SK.GetGroup(refGroup);
+                if(source->IsMeshGroup() && source->opA.v != 0) {
+                    auto it = parents.find(source->opA.v);
+                    if(it != parents.end() && it->second.v != 0) {
+                        refGroup = it->second;
+                    }
+                }
+
                 if(!haveRef) {
-                    refParent = e->group;
+                    refParent = refGroup;
                     haveRef = true;
                 } else {
-                    refParent = lca(refParent, e->group);
+                    refParent = lca(refParent, refGroup);
                     if(refParent.v == 0) {
                         compatibleRefs = false;
                         break;
