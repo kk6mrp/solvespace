@@ -5,7 +5,9 @@
 // Copyright 2008-2013 Jonathan Westhues.
 //-----------------------------------------------------------------------------
 #include "solvespace.h"
+#include <functional>
 #include <map>
+#include <vector>
 
 namespace SolveSpace {
 
@@ -108,7 +110,6 @@ void TextWindow::ShowListOfGroups() {
     bool afterActive = false;
     bool backgroundParity = false;
     
-    std::map<uint32_t, int> depths;
     std::map<uint32_t, hGroup> parents;
     auto lca = [&parents](hGroup a, hGroup b) {
         std::map<uint32_t, bool> ancestors;
@@ -131,20 +132,15 @@ void TextWindow::ShowListOfGroups() {
         Group *g = SK.GetGroup(SK.groupOrder[i]);
         if(g->h == Group::HGROUP_REFERENCES) {
             parents[g->h.v] = {};
-            depths[g->h.v] = 0;
             continue;
         }
 
         hGroup parent = {};
-        int parentDepth = -1;
         hGroup ops[2] = { g->opA, g->opB };
         for(int k = 0; k < 2; k++) {
-            auto it = depths.find(ops[k].v);
-            if(ops[k].v != 0 && ops[k] != g->h &&
-               it != depths.end() && it->second > parentDepth) {
-                parent = ops[k];
-                parentDepth = it->second;
-            }
+            if(ops[k].v == 0 || ops[k] == g->h ||
+               parents.find(ops[k].v) == parents.end()) continue;
+            parent = parent.v == 0 ? ops[k] : lca(parent, ops[k]);
         }
         hGroup operationParent = parent;
 
@@ -158,22 +154,13 @@ void TextWindow::ShowListOfGroups() {
                 if(refs[k].v == 0) continue;
                 Entity *e = SK.GetEntity(refs[k]);
                 if(!e || e->group.v == 0 || e->group == g->h ||
-                   depths.find(e->group.v) == depths.end()) continue;
-
-                hGroup refGroup = e->group;
-                Group *source = SK.GetGroup(refGroup);
-                if(source->IsMeshGroup() && source->opA.v != 0) {
-                    auto it = parents.find(source->opA.v);
-                    if(it != parents.end() && it->second.v != 0) {
-                        refGroup = it->second;
-                    }
-                }
+                   parents.find(e->group.v) == parents.end()) continue;
 
                 if(!haveRef) {
-                    refParent = refGroup;
+                    refParent = e->group;
                     haveRef = true;
                 } else {
-                    refParent = lca(refParent, refGroup);
+                    refParent = lca(refParent, e->group);
                     if(refParent.v == 0) {
                         compatibleRefs = false;
                         break;
@@ -181,40 +168,49 @@ void TextWindow::ShowListOfGroups() {
                 }
             }
 
-            if(haveRef && compatibleRefs) {
-                if(operationParent.v != 0) {
-                    hGroup common = lca(operationParent, refParent);
-                    if(common.v != 0) parent = common;
-                } else {
-                    parent = refParent;
-                }
+            if(haveRef && compatibleRefs && operationParent.v != 0) {
+                parent = lca(operationParent, refParent);
+            } else if(haveRef && compatibleRefs) {
+                parent = refParent;
             }
         }
 
+        if(parent.v == 0) {
+            parent = Group::HGROUP_REFERENCES;
+        }
         parents[g->h.v] = parent;
-        auto it = depths.find(parent.v);
-        depths[g->h.v] = parent.v != 0 && it != depths.end()
-            ? it->second + 1
-            : 1;
     }
 
-    for(int i = 0; i < SK.groupOrder.n; i++) {
-        Group *g = SK.GetGroup(SK.groupOrder[i]);
+    std::map<uint32_t, std::vector<hGroup>> children;
+    for(hGroup hg : SK.groupOrder) {
+        if(hg == Group::HGROUP_REFERENCES) continue;
+        children[parents[hg.v].v].push_back(hg);
+    }
+
+    std::vector<hGroup> displayOrder;
+    std::map<uint32_t, std::string> prefixes;
+    std::function<void(hGroup, const std::string &)> appendChildren;
+    appendChildren = [&](hGroup parent, const std::string &prefix) {
+        const auto &siblings = children[parent.v];
+        for(size_t i = 0; i < siblings.size(); i++) {
+            hGroup child = siblings[i];
+            bool hasMore = i + 1 < siblings.size();
+            prefixes[child.v] = prefix + (hasMore ? "├─" : "└─");
+            displayOrder.push_back(child);
+            appendChildren(child, prefix + (hasMore ? "│ " : "  "));
+        }
+    };
+
+    displayOrder.push_back(Group::HGROUP_REFERENCES);
+    appendChildren(Group::HGROUP_REFERENCES, "");
+
+    for(hGroup hg : displayOrder) {
+        Group *g = SK.GetGroup(hg);
 
         std::string s = g->DescriptionString();
-        int indent = depths[g->h.v];
-        if(indent > 0) {
-            std::string prefix;
-            for(int lvl = 1; lvl <= indent; lvl++) {
-                bool hasMore = false;
-                for(int j = i + 1; j < SK.groupOrder.n; j++) {
-                    int nd = depths[SK.groupOrder[j].v];
-                    if(nd < lvl) break;
-                    if(nd == lvl) { hasMore = true; break; }
-                }
-                prefix += (lvl < indent) ? (hasMore ? "│ " : "  ") : (hasMore ? "├─" : "└─");
-            }
-            s = prefix + s;
+        auto prefix = prefixes.find(g->h.v);
+        if(prefix != prefixes.end()) {
+            s = prefix->second + s;
         }
         bool active = (g->h == SS.GW.activeGroup);
         bool shown = g->visible;
