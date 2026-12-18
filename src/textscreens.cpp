@@ -109,31 +109,84 @@ void TextWindow::ShowListOfGroups() {
     bool backgroundParity = false;
     
     std::map<uint32_t, int> depths;
+    std::map<uint32_t, hGroup> parents;
+    auto lca = [&parents](hGroup a, hGroup b) {
+        std::map<uint32_t, bool> ancestors;
+        while(a.v != 0) {
+            ancestors[a.v] = true;
+            auto it = parents.find(a.v);
+            if(it == parents.end()) break;
+            a = it->second;
+        }
+        while(b.v != 0) {
+            if(ancestors.count(b.v)) return b;
+            auto it = parents.find(b.v);
+            if(it == parents.end()) break;
+            b = it->second;
+        }
+        return hGroup{};
+    };
+
     for(int i = 0; i < SK.groupOrder.n; i++) {
         Group *g = SK.GetGroup(SK.groupOrder[i]);
         if(g->h == Group::HGROUP_REFERENCES) {
+            parents[g->h.v] = {};
             depths[g->h.v] = 0;
             continue;
         }
 
-        int maxParentDepth = 0;
+        hGroup parent = {};
+        int parentDepth = -1;
         hGroup ops[2] = { g->opA, g->opB };
         for(int k = 0; k < 2; k++) {
-            if(ops[k].v != 0 && ops[k] != g->h) {
-                maxParentDepth = std::max(maxParentDepth, depths[ops[k].v]);
+            auto it = depths.find(ops[k].v);
+            if(ops[k].v != 0 && ops[k] != g->h &&
+               it != depths.end() && it->second > parentDepth) {
+                parent = ops[k];
+                parentDepth = it->second;
             }
         }
+        hGroup operationParent = parent;
+
         if(g->type == Group::Type::DRAWING_WORKPLANE) {
             hEntity refs[3] = { g->predef.origin, g->predef.entityB, g->predef.entityC };
+            hGroup refParent = {};
+            bool haveRef = false;
+            bool compatibleRefs = true;
+
             for(int k = 0; k < 3; k++) {
                 if(refs[k].v == 0) continue;
                 Entity *e = SK.GetEntity(refs[k]);
-                if(e && e->group.v != 0 && e->group != g->h) {
-                    maxParentDepth = std::max(maxParentDepth, depths[e->group.v]);
+                if(!e || e->group.v == 0 || e->group == g->h ||
+                   depths.find(e->group.v) == depths.end()) continue;
+
+                if(!haveRef) {
+                    refParent = e->group;
+                    haveRef = true;
+                } else {
+                    refParent = lca(refParent, e->group);
+                    if(refParent.v == 0) {
+                        compatibleRefs = false;
+                        break;
+                    }
+                }
+            }
+
+            if(haveRef && compatibleRefs) {
+                if(operationParent.v != 0) {
+                    hGroup common = lca(operationParent, refParent);
+                    if(common.v != 0) parent = common;
+                } else {
+                    parent = refParent;
                 }
             }
         }
-        depths[g->h.v] = maxParentDepth + 1;
+
+        parents[g->h.v] = parent;
+        auto it = depths.find(parent.v);
+        depths[g->h.v] = parent.v != 0 && it != depths.end()
+            ? it->second + 1
+            : 1;
     }
 
     for(int i = 0; i < SK.groupOrder.n; i++) {
